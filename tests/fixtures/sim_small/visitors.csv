@@ -1,0 +1,6 @@
+person_id,employee_code,full_name,department,designation,shift,enrolled
+9ced37bb-c02f-5f8c-bca2-146abb3763e9,V-001,Visitor 1,Visitor,Visitor,-,False
+07e6efc2-a653-5fb6-954f-9cb3455b0b4d,V-002,Visitor 2,Visitor,Visitor,-,False
+55851472-6ebc-5eb8-9d1d-c484cd5bf584,V-003,Visitor 3,Visitor,Visitor,-,False
+a2ea96f1-988b-5a44-b0cc-7be46f56ac11,V-004,Visitor 4,Visitor,Visitor,-,False
+e0685966-1fd2-5e3c-8917-3eaca78e1e4b,V-005,Visitor 5,Visitor,Visitor,-,False

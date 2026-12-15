@@ -1,0 +1,28 @@
+site:
+  site_id: plant-1
+  name: "Sample Plant 1"
+  timezone: "Asia/Kolkata"
+
+zones:
+  - zone_id: z-entrance
+    name: "Main Entrance"
+    sensitivity: GENERAL
+    recognition_enabled: true
+  - zone_id: z-restroom
+    name: "Restroom Corridor"
+    sensitivity: GENERAL
+    recognition_enabled: false  # Excluded zone: dropped at ingestion
+
+cameras:
+  - camera_id: cam-01
+    zone_id: z-entrance
+    name: "Gate 1 Entry"
+    camera_class: ENTRANCE
+    source_ref: "data/sample_gate.mp4"
+    sample_fps: 5
+
+topology:
+  - from_camera: cam-01
+    to_camera: cam-02
+    min_gap_s: 3.0
+    max_gap_s: 30.0

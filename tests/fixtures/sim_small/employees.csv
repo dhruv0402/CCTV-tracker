@@ -1,0 +1,61 @@
+person_id,employee_code,full_name,department,designation,shift,enrolled
+6d63c265-5b98-5cf4-a467-eb10fb70321d,E-1001,Rahul Mukherjee,Production,Operator,GENERAL,True
+e3f6cf33-174b-5302-b804-2260c3e89c56,E-1002,Neha Das,Production,Operator,A,True
+f259c842-413b-55c1-9a25-9a5943d0ab68,E-1003,Aditya Joshi,Production,Operator,B,True
+7b16ebe1-c3df-5766-a6bc-a701ee314ca7,E-1004,Arjun Gupta,Production,Operator,GENERAL,True
+e7b6d095-4d56-5e27-8a7a-a14025728db8,E-1005,Subhajit Das,Production,Operator,A,True
+ebff55a5-b2de-5436-a769-8c8833ff4f73,E-1006,Tanvi Kumar,Production,Operator,B,True
+8762d27b-8155-5294-bf65-ad84dffb02a0,E-1007,Priya Das,Production,Operator,GENERAL,True
+d0e6325f-dc53-5ede-b009-74f8eadccfa3,E-1008,Aditya Roy,Production,Operator,A,True
+6d0f45cb-1963-5ac5-a3db-d21f95eedd5c,E-1009,Pooja Banerjee,Production,Operator,B,True
+ae68d836-88d6-55a5-861d-dc9e8a3ff323,E-1010,Ananya Banerjee,Production,Operator,GENERAL,True
+aa57510e-9d9f-54fa-8610-ff17db84feca,E-1011,Tanmay Roy,Production,Operator,A,True
+1f24271c-0979-59a1-a0a1-6a2fb64d8148,E-1012,Vivaan Dutta,Production,Operator,B,True
+1940f75a-f0a1-504c-b809-2b4d8fd459a2,E-1013,Arjun Reddy,Production,Operator,GENERAL,True
+b1996564-8ba9-5928-8de8-d39382aac2a4,E-1014,Meera Dutta,Production,Operator,A,True
+581eaba9-2ec9-5d9b-9d7f-62fd8bbf65a5,E-1015,Subhajit Sen,Production,Operator,B,True
+448f045a-4eb8-5afe-9a24-34ac1e792fdf,E-1016,Vivaan Reddy,Production,Operator,GENERAL,True
+d2f935a6-9cef-5a74-bdb6-fb46254c34d5,E-1017,Vivaan Joshi,Production,Operator,A,True
+05608bc9-82e8-5169-8518-93a34bf37385,E-1018,Swati Mukherjee,Production,Operator,B,True
+96bd6d91-9437-533e-aef7-6af6285e35cb,E-1019,Kavya Roy,Production,Operator,GENERAL,True
+576c160a-579c-5437-abeb-80b0f6f0edf3,E-1020,Rohan Joshi,Production,Operator,A,True
+dfb66cb6-29e8-51e0-8ddb-08d9e168451e,E-1021,Arjun Dutta,Production,Operator,B,True
+94e4b9d3-94b5-5e46-959c-ad28c29259c6,E-1022,Kavya Joshi,Production,Operator,GENERAL,True
+9118b2c5-ec78-590f-a8e8-8b0c74d3e286,E-1023,Arnab Patel,Production,Operator,A,True
+81ba41cd-0475-5c68-a7ef-3c18cad6ecdd,E-1024,Subhajit Iyer,Production,Operator,B,True
+4220c070-611c-578c-8d6b-6feec095ac73,E-1025,Amit Ghosh,Quality,QC Inspector,GENERAL,True
+712cb774-1ae9-56f3-a442-0bca1c500d85,E-1026,Tanmay Banerjee,Quality,QC Inspector,GENERAL,True
+58e37077-1aaa-5259-ad92-88115410e89f,E-1027,Ishita Iyer,Quality,QC Inspector,GENERAL,True
+8bb81739-f7e2-5e0d-87f5-bf50a519bad5,E-1028,Debasish Joshi,Quality,QC Inspector,GENERAL,True
+6d493192-4014-5c78-bb1d-bba5b6e52c24,E-1029,Pooja Nair,Quality,QC Inspector,GENERAL,True
+5e483041-421d-5db4-9bc8-c6c868bf685b,E-1030,Sourav Dutta,Quality,QC Inspector,GENERAL,True
+df55685a-5c3f-56e9-b6c0-97552c012bf0,E-1031,Tanvi Mehta,Quality,QC Inspector,GENERAL,True
+4b3bb143-a453-5556-bd14-9cb73103f7ab,E-1032,Amit Chatterjee,Quality,QC Inspector,B,True
+e1b67f42-93e1-5ad4-b8f8-9935578d17f2,E-1033,Ananya Patel,Stores,Store Keeper,GENERAL,True
+e3a85bdd-cc65-50e1-a585-ff7d14d6434b,E-1034,Nikhil Reddy,Stores,Store Keeper,B,True
+fd50b7af-7b4c-560a-8b3d-a251bc451311,E-1035,Aditya Dutta,Stores,Store Keeper,GENERAL,True
+dfceb96f-cd63-5905-bd63-b2cb2e411edc,E-1036,Kavya Kumar,Stores,Store Keeper,B,True
+d6627d1d-fab4-5e6e-8fe4-ab3672398673,E-1037,Debasish Nair,Stores,Store Keeper,GENERAL,True
+e6a4ed70-19f2-550e-aa25-eb6456bcf5e5,E-1038,Sanjana Mehta,Stores,Store Keeper,B,True
+f9fcc2e4-7911-5d03-9d7b-11326702a34b,E-1039,Kavya Verma,Logistics,Logistics Associate,GENERAL,True
+69b97eed-8069-50d9-8079-29ef090b350c,E-1040,Aditya Ghosh,Logistics,Logistics Associate,B,True
+04e3f6cf-6a57-57da-9af0-b9ce462589c8,E-1041,Riya Roy,Logistics,Logistics Associate,GENERAL,True
+ccf86c4b-6b4c-5025-9432-2357c0fe2d52,E-1042,Sneha Nair,Logistics,Logistics Associate,B,True
+20cb4dd2-a9cc-5bab-8173-a67e2ef454c8,E-1043,Rohan Bose,Logistics,Logistics Associate,GENERAL,True
+b9f1fde7-61d0-5d14-b900-235450f590c2,E-1044,Pooja Das,Logistics,Logistics Associate,B,True
+60de3cd9-e90c-5b0c-bb49-b446bb2d4f50,E-1045,Karan Banerjee,Logistics,Logistics Associate,GENERAL,True
+b9a658bc-27ca-5760-86ac-be94f7bdbb8b,E-1046,Rajat Joshi,Logistics,Logistics Associate,B,True
+456a3649-7e0c-51b3-8eda-fd8e506f7154,E-1047,Subhajit Nair,IT,IT Engineer,GENERAL,True
+c7c6f294-c413-533b-a30f-e7a546c4a5bf,E-1048,Rahul Gupta,IT,IT Engineer,GENERAL,True
+9343a673-a8df-5ab7-957e-e451f3b70ac9,E-1049,Ishita Bose,IT,IT Engineer,GENERAL,True
+9f836e00-cc18-5cba-931a-ddedf49fbdfa,E-1050,Subhajit Mehta,IT,IT Engineer,GENERAL,True
+a0113e43-d69a-5475-b4c7-0acb94cb1039,E-1051,Aditya Banerjee,IT,IT Engineer,B,True
+90a2c0e3-0c7c-56aa-9323-50730bee7d0f,E-1052,Isha Bose,Admin,Executive,GENERAL,True
+b5dd27df-5959-5193-b949-39352e8db02d,E-1053,Nikhil Banerjee,Admin,Executive,GENERAL,True
+2f9d71f6-c4e6-564c-8810-05a85ee268ea,E-1054,Vivaan Chatterjee,Admin,Executive,GENERAL,True
+bd795efb-f7a1-5bf0-b2ff-63662d7021f0,E-1055,Karan Mehta,Admin,Executive,GENERAL,True
+a499237d-2cc6-504d-be3f-d453a3107fd6,E-1056,Kavya Sen,Admin,Executive,GENERAL,True
+5daad9f0-00ec-5dd0-b3dd-93d5a40d80a0,E-1057,Pranav Gupta,Security,Security Officer,A,True
+a366ebfd-c027-59ba-af93-2963f88e9e0b,E-1058,Aarav Mehta,Security,Security Officer,B,True
+29792e30-95fd-53d1-aae4-568f836e17e4,E-1059,Amit Patel,Security,Security Officer,A,True
+876bdc2f-9a4a-5b82-884b-18d9b59d3a22,E-1060,Ishita Ghosh,Security,Security Officer,B,True

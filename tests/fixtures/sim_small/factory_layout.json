@@ -1,0 +1,297 @@
+{
+  "site": {
+    "site_id": "plant-1",
+    "name": "Mock Plant 1",
+    "timezone": "Asia/Kolkata"
+  },
+  "zones": [
+    {
+      "zone_id": "Z-GATE",
+      "name": "Main Gate",
+      "sensitivity": "GENERAL",
+      "recognition_enabled": true
+    },
+    {
+      "zone_id": "Z-RECEP",
+      "name": "Reception",
+      "sensitivity": "GENERAL",
+      "recognition_enabled": true
+    },
+    {
+      "zone_id": "Z-CORR1",
+      "name": "Main Corridor",
+      "sensitivity": "GENERAL",
+      "recognition_enabled": true
+    },
+    {
+      "zone_id": "Z-ADMIN",
+      "name": "Admin Office",
+      "sensitivity": "GENERAL",
+      "recognition_enabled": true
+    },
+    {
+      "zone_id": "Z-CANTEEN",
+      "name": "Canteen",
+      "sensitivity": "GENERAL",
+      "recognition_enabled": true
+    },
+    {
+      "zone_id": "Z-ASM-A",
+      "name": "Assembly Line A",
+      "sensitivity": "GENERAL",
+      "recognition_enabled": true
+    },
+    {
+      "zone_id": "Z-ASM-B",
+      "name": "Assembly Line B",
+      "sensitivity": "GENERAL",
+      "recognition_enabled": true
+    },
+    {
+      "zone_id": "Z-DOCK",
+      "name": "Loading Dock",
+      "sensitivity": "GENERAL",
+      "recognition_enabled": true
+    },
+    {
+      "zone_id": "Z-QC",
+      "name": "QC Lab",
+      "sensitivity": "RESTRICTED",
+      "recognition_enabled": true
+    },
+    {
+      "zone_id": "Z-STORES",
+      "name": "Stores",
+      "sensitivity": "RESTRICTED",
+      "recognition_enabled": true
+    },
+    {
+      "zone_id": "Z-SERVER",
+      "name": "Server Room",
+      "sensitivity": "CRITICAL",
+      "recognition_enabled": true
+    },
+    {
+      "zone_id": "Z-REST",
+      "name": "Restrooms",
+      "sensitivity": "GENERAL",
+      "recognition_enabled": false
+    }
+  ],
+  "cameras": [
+    {
+      "camera_id": "CAM-01",
+      "zone_id": "Z-GATE",
+      "camera_class": "ENTRANCE",
+      "door_controlled": true
+    },
+    {
+      "camera_id": "CAM-02",
+      "zone_id": "Z-RECEP",
+      "camera_class": "ENTRANCE",
+      "door_controlled": false
+    },
+    {
+      "camera_id": "CAM-03",
+      "zone_id": "Z-CORR1",
+      "camera_class": "CORRIDOR",
+      "door_controlled": false
+    },
+    {
+      "camera_id": "CAM-04",
+      "zone_id": "Z-ADMIN",
+      "camera_class": "ENTRANCE",
+      "door_controlled": true
+    },
+    {
+      "camera_id": "CAM-05",
+      "zone_id": "Z-CANTEEN",
+      "camera_class": "AREA",
+      "door_controlled": false
+    },
+    {
+      "camera_id": "CAM-06",
+      "zone_id": "Z-ASM-A",
+      "camera_class": "AREA",
+      "door_controlled": false
+    },
+    {
+      "camera_id": "CAM-07",
+      "zone_id": "Z-ASM-B",
+      "camera_class": "AREA",
+      "door_controlled": false
+    },
+    {
+      "camera_id": "CAM-08",
+      "zone_id": "Z-QC",
+      "camera_class": "ENTRANCE",
+      "door_controlled": true
+    },
+    {
+      "camera_id": "CAM-09",
+      "zone_id": "Z-STORES",
+      "camera_class": "ENTRANCE",
+      "door_controlled": true
+    },
+    {
+      "camera_id": "CAM-10",
+      "zone_id": "Z-SERVER",
+      "camera_class": "ENTRANCE",
+      "door_controlled": true
+    },
+    {
+      "camera_id": "CAM-11",
+      "zone_id": "Z-DOCK",
+      "camera_class": "AREA",
+      "door_controlled": false
+    },
+    {
+      "camera_id": "CAM-12",
+      "zone_id": "Z-REST",
+      "camera_class": "CORRIDOR",
+      "door_controlled": false
+    }
+  ],
+  "camera_edges": [
+    {
+      "from_camera": "CAM-01",
+      "to_camera": "CAM-02",
+      "min_gap_s": 20,
+      "max_gap_s": 40
+    },
+    {
+      "from_camera": "CAM-02",
+      "to_camera": "CAM-03",
+      "min_gap_s": 10,
+      "max_gap_s": 25
+    },
+    {
+      "from_camera": "CAM-04",
+      "to_camera": "CAM-03",
+      "min_gap_s": 10,
+      "max_gap_s": 25
+    },
+    {
+      "from_camera": "CAM-03",
+      "to_camera": "CAM-05",
+      "min_gap_s": 30,
+      "max_gap_s": 60
+    },
+    {
+      "from_camera": "CAM-06",
+      "to_camera": "CAM-03",
+      "min_gap_s": 20,
+      "max_gap_s": 40
+    },
+    {
+      "from_camera": "CAM-07",
+      "to_camera": "CAM-03",
+      "min_gap_s": 25,
+      "max_gap_s": 45
+    },
+    {
+      "from_camera": "CAM-08",
+      "to_camera": "CAM-03",
+      "min_gap_s": 15,
+      "max_gap_s": 30
+    },
+    {
+      "from_camera": "CAM-09",
+      "to_camera": "CAM-03",
+      "min_gap_s": 15,
+      "max_gap_s": 30
+    },
+    {
+      "from_camera": "CAM-03",
+      "to_camera": "CAM-10",
+      "min_gap_s": 20,
+      "max_gap_s": 40
+    },
+    {
+      "from_camera": "CAM-11",
+      "to_camera": "CAM-03",
+      "min_gap_s": 40,
+      "max_gap_s": 80
+    },
+    {
+      "from_camera": "CAM-07",
+      "to_camera": "CAM-06",
+      "min_gap_s": 15,
+      "max_gap_s": 30
+    },
+    {
+      "from_camera": "CAM-07",
+      "to_camera": "CAM-11",
+      "min_gap_s": 20,
+      "max_gap_s": 40
+    },
+    {
+      "from_camera": "CAM-09",
+      "to_camera": "CAM-11",
+      "min_gap_s": 15,
+      "max_gap_s": 30
+    }
+  ],
+  "departments": {
+    "Production": {
+      "home_zones": [
+        "Z-ASM-A",
+        "Z-ASM-B"
+      ],
+      "allowed_restricted_zones": []
+    },
+    "Quality": {
+      "home_zones": [
+        "Z-QC"
+      ],
+      "allowed_restricted_zones": [
+        "Z-QC"
+      ]
+    },
+    "Stores": {
+      "home_zones": [
+        "Z-STORES"
+      ],
+      "allowed_restricted_zones": [
+        "Z-STORES"
+      ]
+    },
+    "Logistics": {
+      "home_zones": [
+        "Z-DOCK"
+      ],
+      "allowed_restricted_zones": [
+        "Z-STORES"
+      ]
+    },
+    "IT": {
+      "home_zones": [
+        "Z-ADMIN"
+      ],
+      "allowed_restricted_zones": [
+        "Z-SERVER"
+      ]
+    },
+    "Admin": {
+      "home_zones": [
+        "Z-ADMIN"
+      ],
+      "allowed_restricted_zones": []
+    },
+    "Security": {
+      "home_zones": [
+        "Z-RECEP"
+      ],
+      "allowed_restricted_zones": [
+        "Z-QC",
+        "Z-SERVER",
+        "Z-STORES"
+      ]
+    }
+  },
+  "thresholds_placeholder": {
+    "t_high": 0.62,
+    "t_low": 0.45,
+    "margin": 0.08
+  }
+}
