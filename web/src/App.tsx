@@ -14,6 +14,7 @@ import { ReviewQueuePage } from "./pages/ReviewQueuePage";
 function Layout({ children }: { children: React.ReactNode }) {
   const { username, role, logout } = useAuth();
   const [simulated, setSimulated] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     void apiFetch<{ simulated_data?: boolean }>("/v1/health")
@@ -28,7 +29,7 @@ function Layout({ children }: { children: React.ReactNode }) {
           SIMULATED DATA (model_version=mock-0) — NOT FOR PRODUCTION USE
         </div>
       )}
-      <nav className="flex items-center justify-between border-b border-slate-800 px-6 py-3">
+      <nav className="flex items-center justify-between gap-4 border-b border-slate-800 px-6 py-3">
         <div className="flex items-center gap-6">
           <span className="font-semibold text-sky-400">Siona Trace</span>
           <Link to="/review" className="text-sm hover:text-sky-300">Review</Link>
@@ -38,6 +39,16 @@ function Layout({ children }: { children: React.ReactNode }) {
           <Link to="/cases" className="text-sm hover:text-sky-300">Cases</Link>
           <Link to="/audit" className="text-sm hover:text-sky-300">Audit</Link>
           <Link to="/admin" className="text-sm hover:text-sky-300">Admin</Link>
+        </div>
+        <div className="mx-4 flex-1 max-w-xl">
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search cases, cameras, zones, alerts..."
+            aria-label="Search Siona Trace"
+            className="w-full rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm text-slate-100 placeholder-slate-400 shadow-inner backdrop-blur-md transition focus:border-sky-400/50 focus:bg-white/10 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
+          />
         </div>
         <div className="flex items-center gap-3 text-sm">
           {username ? (

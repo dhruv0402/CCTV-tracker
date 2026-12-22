@@ -50,6 +50,8 @@ class Matcher:
         site_id: str,
         zone_id: str,
         thresholds: Thresholds,
+        quality_weights: list[float] | None = None,
+        top_k: int | None = None,
     ) -> SightingEvent:
         if not tracklet.faces or not face_embeddings:
             return SightingEvent(
@@ -97,6 +99,22 @@ class Matcher:
                         face_best_by_person[tmpl.person_id] = sim
                 for pid, score in face_best_by_person.items():
                     per_person_scores[pid].append(score)
+
+            if quality_weights is not None and len(quality_weights) == sim_matrix.shape[0]:
+                weights = np.array([max(0.0, float(w)) for w in quality_weights], dtype=np.float32)
+            else:
+                weights = np.ones(sim_matrix.shape[0], dtype=np.float32)
+            for pid, scores in per_person_scores.items():
+                arr = np.array(scores, dtype=np.float32)
+                w = weights[: len(arr)]
+                if top_k is not None and top_k > 0 and len(arr) > top_k:
+                    idx = np.argsort(w)[-top_k:]
+                    arr = arr[idx]
+                    w = w[idx]
+                w_sum = float(np.sum(w))
+                per_person_scores[pid] = [
+                    float(np.sum(arr * w) / w_sum) if w_sum > 0 else float(np.mean(arr))
+                ]
 
         # Aggregate across faces by mean of top-N
         aggregated: list[tuple[UUID, float]] = []
