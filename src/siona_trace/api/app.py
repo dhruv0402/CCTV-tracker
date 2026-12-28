@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -186,7 +186,17 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' data: blob:; "
+            "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+        )
+        if settings.env == "production":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         return response
+
+    login_attempts: dict[str, list[float]] = {}
+    login_window_s = 60.0
+    login_max_requests = 10
 
     app.state.services = services
 
@@ -220,7 +230,19 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         return {"site_id": "plant-1", "zones": [], "cameras": [], "camera_edges": []}
 
     @app.post("/v1/auth/login")
-    def login(body: LoginRequest) -> dict[str, str]:
+    def login(body: LoginRequest, request: Request) -> dict[str, str]:
+        import time
+
+        client_ip = request.client.host if request.client else "unknown"
+        now_m = time.monotonic()
+        recent = [t for t in login_attempts.get(client_ip, []) if (now_m - t) < login_window_s]
+        if len(recent) >= login_max_requests:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many login attempts. Please wait and retry.",
+            )
+        recent.append(now_m)
+        login_attempts[client_ip] = recent
         try:
             token = services.auth.authenticate(body.username, body.password, body.totp)
         except SionaError as exc:

@@ -1,15 +1,28 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes } from "react-router-dom";
 import { apiFetch } from "./api/client";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
-import { AdminPage } from "./pages/AdminPage";
-import { AlertsPage } from "./pages/AlertsPage";
-import { AuditPage } from "./pages/AuditPage";
-import { CasesPage } from "./pages/CasesPage";
-import { EnrolPage } from "./pages/EnrolPage";
-import { LayoutPage } from "./pages/LayoutPage";
-import { LoginPage } from "./pages/LoginPage";
-import { ReviewQueuePage } from "./pages/ReviewQueuePage";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+
+const AdminPage = lazy(() => import("./pages/AdminPage").then((m) => ({ default: m.AdminPage })));
+const AlertsPage = lazy(() => import("./pages/AlertsPage").then((m) => ({ default: m.AlertsPage })));
+const AuditPage = lazy(() => import("./pages/AuditPage").then((m) => ({ default: m.AuditPage })));
+const CasesPage = lazy(() => import("./pages/CasesPage").then((m) => ({ default: m.CasesPage })));
+const EnrolPage = lazy(() => import("./pages/EnrolPage").then((m) => ({ default: m.EnrolPage })));
+const LayoutPage = lazy(() => import("./pages/LayoutPage").then((m) => ({ default: m.LayoutPage })));
+const LoginPage = lazy(() => import("./pages/LoginPage").then((m) => ({ default: m.LoginPage })));
+const ReviewQueuePage = lazy(() =>
+  import("./pages/ReviewQueuePage").then((m) => ({ default: m.ReviewQueuePage }))
+);
+
+function PageSkeleton() {
+  return (
+    <div className="space-y-4 animate-pulse" aria-label="Loading page">
+      <div className="h-7 w-64 rounded bg-slate-800" />
+      <div className="h-48 w-full rounded-xl bg-slate-900" />
+    </div>
+  );
+}
 
 function Layout({ children }: { children: React.ReactNode }) {
   const { username, role, logout } = useAuth();
@@ -73,17 +86,21 @@ export function App() {
     <AuthProvider>
       <BrowserRouter>
         <Layout>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/enrol" element={<EnrolPage />} />
-            <Route path="/review" element={<ReviewQueuePage />} />
-            <Route path="/alerts" element={<AlertsPage />} />
-            <Route path="/layout" element={<LayoutPage />} />
-            <Route path="/cases" element={<CasesPage />} />
-            <Route path="/audit" element={<AuditPage />} />
-            <Route path="/admin" element={<AdminPage />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
-          </Routes>
+          <ErrorBoundary>
+            <Suspense fallback={<PageSkeleton />}>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/enrol" element={<EnrolPage />} />
+                <Route path="/review" element={<ReviewQueuePage />} />
+                <Route path="/alerts" element={<AlertsPage />} />
+                <Route path="/layout" element={<LayoutPage />} />
+                <Route path="/cases" element={<CasesPage />} />
+                <Route path="/audit" element={<AuditPage />} />
+                <Route path="/admin" element={<AdminPage />} />
+                <Route path="*" element={<Navigate to="/login" replace />} />
+              </Routes>
+            </Suspense>
+          </ErrorBoundary>
         </Layout>
       </BrowserRouter>
     </AuthProvider>
