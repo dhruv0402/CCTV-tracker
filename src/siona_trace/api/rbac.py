@@ -45,3 +45,12 @@ def require_roles(*allowed_roles: Role) -> Callable[..., AuthenticatedUser]:
         return user
 
     return _checker
+
+
+def require_site_access(user: AuthenticatedUser, site_id: str) -> None:
+    """Enforce server-side site-scope membership for an authenticated user."""
+    if site_id not in user.site_scope:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"User is not permitted to access site {site_id}",
+        )

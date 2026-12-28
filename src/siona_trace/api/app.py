@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from siona_trace.api.auth import AuthenticatedUser, LocalAuthProvider
-from siona_trace.api.rbac import require_roles, set_auth_provider
+from siona_trace.api.rbac import require_roles, require_site_access, set_auth_provider
 from siona_trace.core.config import get_settings
 from siona_trace.core.errors import SionaError
 from siona_trace.core.logging import configure_logging
@@ -497,6 +497,8 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         user: AuthenticatedUser = Depends(require_roles("INVESTIGATOR")),
     ) -> dict[str, object]:
         try:
+            rec = services.cases._get(case_id)
+            require_site_access(user, rec.site_id)
             rec = services.cases.pin_evidence(
                 case_id, sighting_id=sighting_id, actor_id=user.user_id, actor_role=user.role
             )
@@ -511,6 +513,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     ) -> dict[str, object]:
         try:
             rec = services.cases._get(case_id)
+            require_site_access(user, rec.site_id)
             pkg = services.export.export_case_evidence(
                 case_id=case_id,
                 sighting_ids=list(rec.pinned_sighting_ids),
