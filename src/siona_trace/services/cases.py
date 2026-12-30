@@ -186,6 +186,8 @@ class CaseService:
             results = [s for s in results if s.person_id in rec.scope_person_ids]
         if rec.scope_zone_ids:
             results = [s for s in results if s.zone_id in rec.scope_zone_ids]
+        # Exclude human-rejected matches from the person's movement timeline
+        results = [s for s in results if s.verification_state != "REJECTED_BY_HUMAN"]
         self._audit.record(
             actor_id=actor_id,
             actor_role=actor_role,
@@ -225,6 +227,16 @@ class CaseService:
         rec = self._get(case_id)
         if rec.status != "APPROVED":
             raise CaseNotApprovedError("Case must be APPROVED to propose a verdict.")
+        for eid in evidence_ids:
+            sighting = self._store.get(eid)
+            if sighting is None:
+                raise ValidationError(f"Evidence sighting not found: {eid}")
+            if sighting.site_id != rec.site_id:
+                raise OutOfScopeError(f"Evidence sighting {eid} is outside case site.")
+            if sighting.verification_state == "REJECTED_BY_HUMAN":
+                raise ValidationError(
+                    f"Cannot cite rejected sighting {eid} as verdict evidence."
+                )
         rec.verdict_proposer_id = proposer_id
         rec.verdict_reasoning = reasoning
         rec.verdict_evidence_ids = evidence_ids
