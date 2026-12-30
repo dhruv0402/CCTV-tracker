@@ -73,3 +73,47 @@ def test_cross_site_pin_and_export_forbidden() -> None:
         ).status_code
         == 403
     )
+
+    # Listing cases must not leak plant-1 cases to plant-2 investigator
+    r_list_b = client.get("/v1/cases", headers={"Authorization": f"Bearer {tok_b}"})
+    assert r_list_b.status_code == 200
+    assert r_list_b.json()["items"] == []
+
+    # Creating a case for plant-1 by plant-2 investigator must be 403
+    assert (
+        client.post(
+            "/v1/cases",
+            json={
+                "site_id": "plant-1",
+                "reason": "Cross-site create",
+                "window_start": (t0 - timedelta(hours=1)).isoformat(),
+                "window_end": (t0 + timedelta(hours=1)).isoformat(),
+                "scope_zone_ids": ["z-stores"],
+            },
+            headers={"Authorization": f"Bearer {tok_b}"},
+        ).status_code
+        == 403
+    )
+
+    # Pinning a sighting from plant-2 onto a plant-1 case must be 403
+    svc.store.save(
+        SightingEvent(
+            sighting_id="s_site_2",
+            site_id="plant-2",
+            camera_id="cam-02",
+            zone_id="z-stores",
+            track_id="t2",
+            ts_start=t0,
+            ts_end=t0,
+            machine_status="UNKNOWN",
+            model_version="m",
+            settings_version=1,
+        )
+    )
+    assert (
+        client.post(
+            f"/v1/cases/{cid}/evidence?sighting_id=s_site_2",
+            headers={"Authorization": f"Bearer {tok_a}"},
+        ).status_code
+        == 403
+    )

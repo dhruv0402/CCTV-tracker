@@ -438,6 +438,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 "window_end": c.window_end.isoformat(),
             }
             for c in services.cases._cases.values()
+            if c.site_id in user.site_scope
         ]
         return {"items": items}
 
@@ -446,6 +447,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         body: CreateCaseRequest,
         user: AuthenticatedUser = Depends(require_roles("INVESTIGATOR")),
     ) -> dict[str, str]:
+        require_site_access(user, body.site_id)
         try:
             rec = services.cases.create_case(
                 site_id=body.site_id,
@@ -499,6 +501,14 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         try:
             rec = services.cases._get(case_id)
             require_site_access(user, rec.site_id)
+            sighting = services.store.get(sighting_id)
+            if sighting is None:
+                raise HTTPException(status_code=404, detail=f"Sighting not found: {sighting_id}")
+            if sighting.site_id != rec.site_id:
+                raise HTTPException(
+                    status_code=403,
+                    detail="Sighting does not belong to the case site",
+                )
             rec = services.cases.pin_evidence(
                 case_id, sighting_id=sighting_id, actor_id=user.user_id, actor_role=user.role
             )
