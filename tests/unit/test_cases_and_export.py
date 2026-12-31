@@ -80,6 +80,12 @@ def test_case_lifecycle_separation_of_duties_and_scope() -> None:
             c.case_id, actor_id=inv_id, actor_role="INVESTIGATOR", zone_id="z-other"
         )
 
+    ReviewService(store, audit).review(
+        sighting_id="s_1",
+        reviewer_id=uuid4(),
+        reviewer_role="OPERATOR",
+        decision="CONFIRM",
+    )
     cases.propose_verdict(
         c.case_id,
         proposer_id=inv_id,

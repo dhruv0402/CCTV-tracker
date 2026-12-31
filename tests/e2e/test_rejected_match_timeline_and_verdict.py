@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import pytest
 
-from siona_trace.core.errors import ValidationError
+from siona_trace.core.errors import OutOfScopeError, ValidationError
 from siona_trace.core.schemas import SightingEvent
 from siona_trace.core.time import now_utc
 from siona_trace.services.audit import AuditService
@@ -115,3 +115,61 @@ def test_rejected_match_drops_from_timeline_and_blocked_from_verdict() -> None:
     )
     assert proposed.status == "VERDICT_PROPOSED"
     assert proposed.verdict_evidence_ids == ["s_verified_1"]
+
+    # Out-of-zone sighting and unverified sighting must be rejected at proposal
+    s_unver = SightingEvent(
+        sighting_id="s_unver_1",
+        site_id="plant-1",
+        camera_id="cam-01",
+        zone_id="z-stores",
+        track_id="t3",
+        ts_start=t0,
+        ts_end=t0,
+        person_id=p1,
+        machine_status="HIGH_CANDIDATE",
+        match_score=0.88,
+        model_version="m",
+        settings_version=1,
+    )
+    s_out_zone = SightingEvent(
+        sighting_id="s_out_zone_1",
+        site_id="plant-1",
+        camera_id="cam-09",
+        zone_id="z-canteen",
+        track_id="t4",
+        ts_start=t0,
+        ts_end=t0,
+        person_id=p1,
+        machine_status="HIGH_CANDIDATE",
+        match_score=0.88,
+        model_version="m",
+        settings_version=1,
+    )
+    store.save(s_unver)
+    store.save(s_out_zone)
+    review.review(
+        sighting_id="s_out_zone_1",
+        reviewer_id=operator,
+        reviewer_role="OPERATOR",
+        decision="CONFIRM",
+    )
+    with pytest.raises(ValidationError):
+        cases._validate_verdict_evidence(proposed, ["s_unver_1"])
+    with pytest.raises(OutOfScopeError):
+        cases._validate_verdict_evidence(proposed, ["s_out_zone_1"])
+
+    # If the confirmed sighting is later rejected after proposal, sign-off must fail
+    review.review(
+        sighting_id="s_verified_1",
+        reviewer_id=operator,
+        reviewer_role="OPERATOR",
+        decision="REJECT",
+        note="Re-evaluated before sign-off",
+    )
+    with pytest.raises(ValidationError):
+        cases.signoff_verdict(
+            c.case_id,
+            approver_id=approver,
+            actor_role="APPROVER",
+            decision="SIGNOFF",
+        )

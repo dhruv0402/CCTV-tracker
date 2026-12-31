@@ -227,16 +227,7 @@ class CaseService:
         rec = self._get(case_id)
         if rec.status != "APPROVED":
             raise CaseNotApprovedError("Case must be APPROVED to propose a verdict.")
-        for eid in evidence_ids:
-            sighting = self._store.get(eid)
-            if sighting is None:
-                raise ValidationError(f"Evidence sighting not found: {eid}")
-            if sighting.site_id != rec.site_id:
-                raise OutOfScopeError(f"Evidence sighting {eid} is outside case site.")
-            if sighting.verification_state == "REJECTED_BY_HUMAN":
-                raise ValidationError(
-                    f"Cannot cite rejected sighting {eid} as verdict evidence."
-                )
+        self._validate_verdict_evidence(rec, evidence_ids)
         rec.verdict_proposer_id = proposer_id
         rec.verdict_reasoning = reasoning
         rec.verdict_evidence_ids = evidence_ids
@@ -265,6 +256,7 @@ class CaseService:
         if rec.status != "VERDICT_PROPOSED":
             raise ValidationError("Case is not VERDICT_PROPOSED.")
         if decision == "SIGNOFF":
+            self._validate_verdict_evidence(rec, rec.verdict_evidence_ids)
             rec.signed_off_by = approver_id
             rec.status = "CLOSED"
         else:
@@ -278,6 +270,26 @@ class CaseService:
             case_id=case_id,
         )
         return rec
+
+    def _validate_verdict_evidence(self, rec: CaseRecord, evidence_ids: list[str]) -> None:
+        """Shared proof check for verdict proposal and sign-off."""
+        for eid in evidence_ids:
+            sighting = self._store.get(eid)
+            if sighting is None:
+                raise ValidationError(f"Evidence sighting not found: {eid}")
+            if sighting.site_id != rec.site_id:
+                raise OutOfScopeError(f"Evidence sighting {eid} is outside case site.")
+            if sighting.ts_end < rec.window_start or sighting.ts_start > rec.window_end:
+                raise OutOfScopeError(f"Evidence sighting {eid} is outside case time window.")
+            if rec.scope_zone_ids and sighting.zone_id not in rec.scope_zone_ids:
+                raise OutOfScopeError(f"Evidence sighting {eid} is outside case zone scope.")
+            if rec.scope_person_ids and sighting.person_id not in rec.scope_person_ids:
+                raise OutOfScopeError(f"Evidence sighting {eid} is outside case person scope.")
+            if sighting.verification_state != "VERIFIED_BY_HUMAN":
+                raise ValidationError(
+                    f"Evidence sighting {eid} must be VERIFIED_BY_HUMAN "
+                    f"(got {sighting.verification_state})."
+                )
 
     def _get(self, case_id: UUID) -> CaseRecord:
         rec = self._cases.get(case_id)
