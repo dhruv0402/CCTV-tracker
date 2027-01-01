@@ -27,6 +27,7 @@ def main() -> None:
         "demo-investigator": "INVESTIGATOR",
         "demo-approver": "APPROVER",
         "demo-auditor": "AUDITOR",
+        "demo-admin": "ADMIN",
     }
     for username, role in accounts.items():
         services.auth.register_user(

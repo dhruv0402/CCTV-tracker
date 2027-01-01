@@ -28,19 +28,19 @@ def test_authorized_team_can_review_a_synthetic_camera_event() -> None:
         )
         headers[role] = {"Authorization": f"Bearer {response.json()['access_token']}"}
     now = now_utc()
-    event = client.post(
-        "/v1/camera-events",
-        headers=headers["ADMIN"],
-        json={
-            "site_id": "plant-1",
-            "camera_id": "cam-1",
-            "zone_id": "loading-bay",
-            "ts_start": now.isoformat(),
-            "ts_end": now.isoformat(),
-            "event_type": "MOTION",
-        },
-    )
+    payload = {
+        "site_id": "plant-1",
+        "camera_id": "cam-1",
+        "zone_id": "loading-bay",
+        "ts_start": now.isoformat(),
+        "ts_end": (now + timedelta(minutes=10)).isoformat(),
+        "event_type": "PACKAGE_CANDIDATE",
+    }
+    event = client.post("/v1/camera-events", headers=headers["ADMIN"], json=payload)
     assert event.status_code == 201
+    replay = client.post("/v1/camera-events", headers=headers["ADMIN"], json=payload)
+    assert replay.status_code == 201
+    assert replay.json() == event.json()
     case = client.post(
         "/v1/cases",
         headers=headers["INVESTIGATOR"],
@@ -69,8 +69,8 @@ def test_authorized_team_can_review_a_synthetic_camera_event() -> None:
             "camera_id": "cam-1",
             "zone_id": "loading-bay",
             "ts_start": now.isoformat(),
-            "ts_end": now.isoformat(),
-            "event_type": "MOTION",
+            "ts_end": (now + timedelta(minutes=5)).isoformat(),
+            "event_type": "PACKAGE_CANDIDATE",
         }
     ]
 

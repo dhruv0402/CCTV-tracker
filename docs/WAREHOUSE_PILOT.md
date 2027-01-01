@@ -1,6 +1,6 @@
 # Warehouse investigation workspace
 
-This is a **local synthetic prototype**, not a customer-certified or production-ready service. The default API accepts only non-biometric camera-event metadata. It does not connect to a recorder yet, does not ingest frames or clips, does not perform redaction, and does not expose identity or media export endpoints. The old biometric workflow is a separate, explicit development-only demo.
+This is a **local synthetic prototype**, not a customer-certified or production-ready service. The default API accepts only non-biometric camera-event metadata. The API does not connect to a recorder or ingest frames or clips, does not perform redaction, and does not expose identity or media export endpoints. The old biometric workflow is a separate, explicit development-only demo.
 
 ## Run the local demo
 
@@ -11,6 +11,12 @@ This is a **local synthetic prototype**, not a customer-certified or production-
 5. Log out. Sign in as `demo-approver`, approve the case, and view the camera event timeline. The events are generated metadata, not footage. The demo stores all changes in memory.
 
 The mode is advertised in `GET /v1/health`. Signed-in clients fetch their access from `GET /v1/auth/me`; the browser keeps the short-lived token in memory. The default warehouse routes include role- and site-checked `POST /v1/camera-events` and an approved-case-only `GET /v1/cases/{case_id}/timeline`. Only a site-scoped admin can record events. The payload accepts a camera ID, site, zone, offset-aware start/end and a motion or recorder-marker type. Unknown fields are rejected. The timeline does not expose stored identities, biometric scores or media references. Both actions are audited. Never enter names or identifiers for people in a case reason.
+
+## Local package-candidate search
+
+The [security and investment review](WAREHOUSE_VALIDATION.md) documents an
+offline scanner and optional metadata-only import. This is a candidate generator
+for a fixed-camera lab, not a verified package classification or a production integration.
 
 ## Before a customer pilot
 

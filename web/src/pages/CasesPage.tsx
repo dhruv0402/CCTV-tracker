@@ -17,13 +17,19 @@ interface CameraEvent {
   zone_id: string;
   ts_start: string;
   ts_end: string;
-  event_type: "MOTION" | "RECORDER_MARKER";
+  event_type: "MOTION" | "RECORDER_MARKER" | "PACKAGE_CANDIDATE";
 }
 
 function localTime(milliseconds: number) {
   const date = new Date(milliseconds);
   return new Date(milliseconds - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
+
+const eventLabels: Record<CameraEvent["event_type"], string> = {
+  MOTION: "Motion event",
+  RECORDER_MARKER: "Recorder marker",
+  PACKAGE_CANDIDATE: "Possible package movement",
+};
 
 const inputClass = "mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2";
 const buttonClass = "rounded border border-sky-700 px-3 py-2 text-sm hover:bg-sky-900 disabled:opacity-50";
@@ -149,8 +155,10 @@ export function CasesPage({ warehouse = true }: { warehouse?: boolean }) {
               {timeline.items.length === 0 ? <p className="mt-2 text-slate-400">No events in this window.</p> :
                 <ol className="mt-2 space-y-2">{timeline.items.map((item) => (
                   <li key={item.event_id} className="rounded bg-slate-950 p-3 text-sm">
-                    <span className="font-medium">{item.event_type === "MOTION" ? "Motion event" : "Recorder marker"}</span>
+                    <span className="font-medium">{eventLabels[item.event_type]}</span>
                     <p className="text-slate-300">{item.camera_id} · {item.zone_id}</p>
+                    {item.event_type === "PACKAGE_CANDIDATE" &&
+                      <p className="text-amber-300">Unverified local search result. Review the original clip.</p>}
                     <time className="text-slate-400" dateTime={item.ts_start}>{new Date(item.ts_start).toLocaleString()}</time>
                   </li>
                 ))}</ol>}

@@ -37,6 +37,10 @@ test("investigator and approver open a synthetic camera-event timeline", async (
   await caseCard.getByRole("button", { name: "View timeline" }).click();
   await expect(caseCard.getByText("Motion event", { exact: true })).toBeVisible();
   await expect(caseCard.getByText("Recorder marker", { exact: true })).toBeVisible();
+  if (process.env.EXPECT_PACKAGE_CANDIDATE === "1") {
+    await expect(caseCard.getByText("Possible package movement", { exact: true })).toBeVisible();
+    await expect(caseCard.getByText("Unverified local search result. Review the original clip.")).toBeVisible();
+  }
   await page.getByRole("button", { name: "Logout" }).click();
   await expect(page.getByRole("heading", { name: /Sign In/ })).toBeVisible();
   await expect(page.getByText(title, { exact: true })).toHaveCount(0);

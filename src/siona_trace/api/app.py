@@ -3,10 +3,10 @@
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -18,7 +18,6 @@ from siona_trace.api.auth import AuthenticatedUser, LocalAuthProvider, Role
 from siona_trace.api.rbac import get_current_user, require_roles, require_site_access
 from siona_trace.core.config import get_settings
 from siona_trace.core.errors import SionaError
-from siona_trace.core.ids import new_id
 from siona_trace.core.logging import configure_logging
 from siona_trace.core.schemas import IngestSighting, SightingEvent
 from siona_trace.identity.gallery import Gallery, InMemoryGallery
@@ -58,7 +57,7 @@ class LoginRequest(BaseModel):
     totp: str = Field(default="", max_length=12)
 
 
-CameraEventType = Literal["MOTION", "RECORDER_MARKER"]
+CameraEventType = Literal["MOTION", "RECORDER_MARKER", "PACKAGE_CANDIDATE"]
 CameraIdentifier = Annotated[str, Field(min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")]
 WAREHOUSE_EVENT_VERSION = "warehouse-event-v1"
 
@@ -96,8 +95,8 @@ class ReviewRequest(BaseModel):
 class CreateCaseRequest(BaseModel):
     site_id: str
     reason: str
-    window_start: datetime
-    window_end: datetime
+    window_start: AwareDatetime
+    window_end: AwareDatetime
     scope_person_ids: list[UUID] = []
     scope_zone_ids: list[str] = []
 
@@ -257,7 +256,20 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         user: AuthenticatedUser = Depends(require_roles("ADMIN")),
     ) -> dict[str, str]:
         require_site_access(user, body.site_id)
-        event_id = new_id("event")
+        # Replay of the same typed event uses the store's insert-if-absent contract.
+        # The ID is only a deduplication key; access is still checked server-side.
+        identity = "/".join(
+            (
+                "siona-warehouse-event-v1",
+                body.site_id,
+                body.camera_id,
+                body.zone_id,
+                body.ts_start.astimezone(UTC).isoformat(),
+                body.ts_end.astimezone(UTC).isoformat(),
+                body.event_type,
+            )
+        )
+        event_id = f"event_{uuid5(NAMESPACE_URL, identity).hex}"
         services.store.save(
             SightingEvent(
                 sighting_id=event_id,
@@ -682,7 +694,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                     "camera_id": event.camera_id,
                     "zone_id": event.zone_id,
                     "ts_start": event.ts_start.isoformat(),
-                    "ts_end": event.ts_end.isoformat(),
+                    "ts_end": min(event.ts_end, case.window_end).isoformat(),
                     "event_type": event.evidence[0],
                 }
                 for event in events
@@ -690,7 +702,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                     event.model_version == WAREHOUSE_EVENT_VERSION
                     and event.person_id is None
                     and len(event.evidence) == 1
-                    and event.evidence[0] in ("MOTION", "RECORDER_MARKER")
+                    and event.evidence[0] in ("MOTION", "RECORDER_MARKER", "PACKAGE_CANDIDATE")
                     and not event.thumbnail_ref
                     and not event.clip_ref
                 )
