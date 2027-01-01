@@ -153,6 +153,8 @@ Error format: `{ "error": { "code": "CASE_NOT_APPROVED", "message": "...", "requ
 | `GET/PUT /admin/cameras`, `/admin/zones`, `/admin/thresholds` | ADMIN | config | versioned config |
 | `GET /health`, `GET /metrics` | internal | - | status |
 
+Case access is checked server-side: case listing is limited to the caller’s assigned sites, creation requires access to the requested site, and every operation on an existing case requires both an allowed role and access to the case’s site (403 otherwise). Site access is separate from case approval and evidence scope.
+
 Business rules enforced in the service layer (not the UI): separation of duties (case opener cannot approve), movement search needs APPROVED + unexpired case + scope match, windows beyond `long_window_days` need two approvers, export blocked if scope violated, thumbnails returned blurred unless `reveal=true` (audited), person names for unverified sightings are labelled "candidate" in the payload field `display_label`.
 
 ## 4. RBAC matrix (server-enforced; add a parametrised test for every cell)

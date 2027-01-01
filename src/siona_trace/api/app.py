@@ -1,6 +1,7 @@
 """FastAPI /v1 application with server-side RBAC and audit logging."""
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -11,7 +12,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from siona_trace.api.auth import AuthenticatedUser, LocalAuthProvider
+from siona_trace.api.auth import AuthenticatedUser, LocalAuthProvider, Role
 from siona_trace.api.rbac import require_roles, require_site_access, set_auth_provider
 from siona_trace.core.config import get_settings
 from siona_trace.core.errors import SionaError
@@ -23,7 +24,7 @@ from siona_trace.perception.onnx_adapters import MockFaceDetector, MockFaceEmbed
 from siona_trace.perception.quality import DefaultFaceQuality
 from siona_trace.services.alerts import AlertService
 from siona_trace.services.audit import AuditLog, AuditService
-from siona_trace.services.cases import CaseService
+from siona_trace.services.cases import CaseRecord, CaseService
 from siona_trace.services.enrolment import EnrolmentService
 from siona_trace.services.export import ExportService
 from siona_trace.services.review import ReviewDecision, ReviewService
@@ -492,15 +493,29 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"person_id": str(rec.person_id), "status": rec.status}
 
-    @app.post("/v1/cases/{case_id}/evidence")
+    case_access_responses = {403: {"description": "Case access denied"}}
+
+    def require_case_access(*roles: Role) -> Callable[..., tuple[AuthenticatedUser, CaseRecord]]:
+        def authorize_case(
+            case_id: UUID, user: AuthenticatedUser = Depends(require_roles(*roles))
+        ) -> tuple[AuthenticatedUser, CaseRecord]:
+            try:
+                case = services.cases._get(case_id)
+            except SionaError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+            require_site_access(user, case.site_id)
+            return user, case
+
+        return authorize_case
+
+    @app.post("/v1/cases/{case_id}/evidence", responses=case_access_responses)
     def pin_case_evidence(
         case_id: UUID,
         sighting_id: str,
-        user: AuthenticatedUser = Depends(require_roles("INVESTIGATOR")),
+        access: tuple[AuthenticatedUser, CaseRecord] = Depends(require_case_access("INVESTIGATOR")),
     ) -> dict[str, object]:
+        user, rec = access
         try:
-            rec = services.cases._get(case_id)
-            require_site_access(user, rec.site_id)
             sighting = services.store.get(sighting_id)
             if sighting is None:
                 raise HTTPException(status_code=404, detail=f"Sighting not found: {sighting_id}")
@@ -516,14 +531,15 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"case_id": str(rec.case_id), "pinned_sighting_ids": list(rec.pinned_sighting_ids)}
 
-    @app.post("/v1/cases/{case_id}/export")
+    @app.post("/v1/cases/{case_id}/export", responses=case_access_responses)
     def export_case_bundle(
         case_id: UUID,
-        user: AuthenticatedUser = Depends(require_roles("INVESTIGATOR", "APPROVER")),
+        access: tuple[AuthenticatedUser, CaseRecord] = Depends(
+            require_case_access("INVESTIGATOR", "APPROVER")
+        ),
     ) -> dict[str, object]:
+        user, rec = access
         try:
-            rec = services.cases._get(case_id)
-            require_site_access(user, rec.site_id)
             pkg = services.export.export_case_evidence(
                 case_id=case_id,
                 sighting_ids=list(rec.pinned_sighting_ids),
@@ -538,23 +554,25 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             "includes_unverified": pkg.includes_unverified,
         }
 
-    @app.post("/v1/cases/{case_id}/submit")
+    @app.post("/v1/cases/{case_id}/submit", responses=case_access_responses)
     def submit_case(
         case_id: UUID,
-        user: AuthenticatedUser = Depends(require_roles("INVESTIGATOR")),
+        access: tuple[AuthenticatedUser, CaseRecord] = Depends(require_case_access("INVESTIGATOR")),
     ) -> dict[str, str]:
+        user, _case = access
         try:
             rec = services.cases.submit_case(case_id, actor_id=user.user_id, actor_role=user.role)
         except SionaError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"case_id": str(rec.case_id), "status": rec.status}
 
-    @app.post("/v1/cases/{case_id}/decision")
+    @app.post("/v1/cases/{case_id}/decision", responses=case_access_responses)
     def decide_case(
         case_id: UUID,
         body: CaseDecisionRequest,
-        user: AuthenticatedUser = Depends(require_roles("APPROVER")),
+        access: tuple[AuthenticatedUser, CaseRecord] = Depends(require_case_access("APPROVER")),
     ) -> dict[str, str]:
+        user, _case = access
         try:
             rec = services.cases.decide_case(
                 case_id, approver_id=user.user_id, actor_role=user.role, decision=body.decision
@@ -563,13 +581,16 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"case_id": str(rec.case_id), "status": rec.status}
 
-    @app.get("/v1/cases/{case_id}/movements")
+    @app.get("/v1/cases/{case_id}/movements", responses=case_access_responses)
     def search_movements(
         case_id: UUID,
         person_id: UUID | None = None,
         zone_id: str | None = None,
-        user: AuthenticatedUser = Depends(require_roles("INVESTIGATOR", "APPROVER")),
+        access: tuple[AuthenticatedUser, CaseRecord] = Depends(
+            require_case_access("INVESTIGATOR", "APPROVER")
+        ),
     ) -> dict[str, object]:
+        user, _case = access
         try:
             items = services.cases.search_movements(
                 case_id,
@@ -582,12 +603,13 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"items": [s.model_dump(mode="json") for s in items]}
 
-    @app.post("/v1/cases/{case_id}/verdict")
+    @app.post("/v1/cases/{case_id}/verdict", responses=case_access_responses)
     def propose_verdict(
         case_id: UUID,
         body: VerdictRequest,
-        user: AuthenticatedUser = Depends(require_roles("INVESTIGATOR")),
+        access: tuple[AuthenticatedUser, CaseRecord] = Depends(require_case_access("INVESTIGATOR")),
     ) -> dict[str, str]:
+        user, _case = access
         try:
             rec = services.cases.propose_verdict(
                 case_id,
@@ -600,12 +622,13 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"case_id": str(rec.case_id), "status": rec.status}
 
-    @app.post("/v1/cases/{case_id}/verdict/signoff")
+    @app.post("/v1/cases/{case_id}/verdict/signoff", responses=case_access_responses)
     def signoff_verdict(
         case_id: UUID,
         body: SignoffRequest,
-        user: AuthenticatedUser = Depends(require_roles("APPROVER")),
+        access: tuple[AuthenticatedUser, CaseRecord] = Depends(require_case_access("APPROVER")),
     ) -> dict[str, str]:
+        user, _case = access
         try:
             rec = services.cases.signoff_verdict(
                 case_id, approver_id=user.user_id, actor_role=user.role, decision=body.decision

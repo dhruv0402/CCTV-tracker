@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from uuid import uuid4
 
+import pytest
+from fastapi import HTTPException
+from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from siona_trace.api.app import create_app
+from siona_trace.api.auth import AuthenticatedUser
 from siona_trace.core.schemas import SightingEvent
 from siona_trace.core.time import now_utc
 
@@ -117,3 +122,47 @@ def test_cross_site_pin_and_export_forbidden() -> None:
         ).status_code
         == 403
     )
+
+
+@pytest.mark.parametrize(
+    ("method", "suffix"),
+    [
+        ("post", "/evidence"),
+        ("post", "/export"),
+        ("post", "/submit"),
+        ("post", "/decision"),
+        ("get", "/movements"),
+        ("post", "/verdict"),
+        ("post", "/verdict/signoff"),
+    ],
+)
+def test_case_operations_share_the_site_access_policy(method: str, suffix: str) -> None:
+    app = create_app()
+    path = f"/v1/cases/{{case_id}}{suffix}"
+    route = next(
+        route for route in app.routes
+        if isinstance(route, APIRoute) and route.path == path and method.upper() in route.methods
+    )
+    gate = next(dep.call for dep in route.dependant.dependencies if dep.name == "access")
+    assert gate is not None
+
+    actor = AuthenticatedUser(uuid4(), "test-user", "INVESTIGATOR", ["plant-1"])
+    now = now_utc()
+    case = app.state.services.cases.create_case(
+        site_id="plant-1",
+        opened_by=actor.user_id,
+        actor_role=actor.role,
+        reason="Synthetic case",
+        window_start=now,
+        window_end=now + timedelta(minutes=10),
+    )
+
+    # Exercise only the authorization dependency; no protected operation runs.
+    assert gate(case.case_id, actor) == (actor, case)
+    unscoped = AuthenticatedUser(uuid4(), "test-unscoped", actor.role, [])
+    with pytest.raises(HTTPException) as denied:
+        gate(case.case_id, unscoped)
+    assert denied.value.status_code == 403
+
+    operation = app.openapi()["paths"][path][method]
+    assert operation["responses"]["403"]["description"] == "Case access denied"
