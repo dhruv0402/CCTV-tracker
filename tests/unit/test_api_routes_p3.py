@@ -9,7 +9,7 @@ from siona_trace.core.schemas import SightingEvent
 from siona_trace.core.time import now_utc
 
 
-def test_enrolment_consent_and_case_evidence_export_routes() -> None:
+def test_enrolment_consent_and_case_evidence_export_routes(biometric_demo: None) -> None:
     app = create_app()
     svc = app.state.services
     svc.auth.register_user(username="eo", password="pw-long-enough", role="ENROLMENT_OFFICER")

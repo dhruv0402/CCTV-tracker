@@ -9,7 +9,9 @@ from siona_trace.core.schemas import SightingEvent
 from siona_trace.core.time import now_utc
 
 
-def test_review_queue_returns_candidate_and_urls_and_filters_unverified() -> None:
+def test_review_queue_returns_candidate_and_urls_and_filters_unverified(
+    biometric_demo: None,
+) -> None:
     app = create_app()
     svc = app.state.services
     sec = "JBSWY3DPEHPK3PXP"

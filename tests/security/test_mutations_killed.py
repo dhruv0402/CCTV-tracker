@@ -192,7 +192,7 @@ def test_insert_if_absent_preserves_human_verdict() -> None:
     assert got.verification_state == "VERIFIED_BY_HUMAN"
 
 
-def test_rbac_matrix_and_thumbnail_blur() -> None:
+def test_rbac_matrix_and_thumbnail_blur(biometric_demo: None) -> None:
     app = create_app()
     svc = app.state.services
     svc.auth.register_user(username="inv", password="pw-long-enough", role="INVESTIGATOR")

@@ -40,7 +40,7 @@ def test_invariant_1_matcher_never_sets_verified() -> None:
     assert s.verification_state == "UNVERIFIED"
 
 
-def test_invariant_2_and_7_case_scope_and_no_embeddings_in_api() -> None:
+def test_invariant_2_and_7_case_scope_and_no_embeddings_in_api(biometric_demo: None) -> None:
     app = create_app()
     svc = app.state.services
     sec = pyotp.random_base32()
@@ -159,7 +159,7 @@ def test_production_blocks_internal_ingest_and_requires_totp(monkeypatch) -> Non
         settings_version=1,
     )
     r = client.post("/v1/internal/sightings", json=s.model_dump(mode="json"))
-    assert r.status_code == 403
+    assert r.status_code == 404
 
 
 def test_production_rejects_default_secrets(monkeypatch) -> None:

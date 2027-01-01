@@ -5,7 +5,8 @@ interface AuthState {
   token: string | null;
   username: string | null;
   role: Role | null;
-  setSession: (token: string, username: string, role: Role) => void;
+  siteScope: string[];
+  setSession: (token: string, username: string, role: Role, sites: string[]) => void;
   logout: () => void;
 }
 
@@ -16,20 +17,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [username, setUsername] = useState<string | null>(null);
   const [role, setRole] = useState<Role | null>(null);
 
-  const setSession = (t: string, u: string, r: Role) => {
+  const [siteScope, setSiteScope] = useState<string[]>([]);
+
+  const setSession = (t: string, u: string, r: Role, sites: string[]) => {
     setToken(t);
     setUsername(u);
     setRole(r);
+    setSiteScope(sites);
   };
 
   const logout = () => {
     setToken(null);
     setUsername(null);
     setRole(null);
+    setSiteScope([]);
   };
 
   return (
-    <AuthContext.Provider value={{ token, username, role, setSession, logout }}>
+    <AuthContext.Provider value={{ token, username, role, siteScope, setSession, logout }}>
       {children}
     </AuthContext.Provider>
   );

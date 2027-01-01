@@ -11,7 +11,9 @@ from scripts.seed_from_sim import load_sim_world
 from siona_trace.api.app import create_app
 
 
-def test_incidents_e2e_replay_and_invariants(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_incidents_e2e_replay_and_invariants(
+    monkeypatch: pytest.MonkeyPatch, biometric_demo: None
+) -> None:
     sim_dir = Path("tests/fixtures/sim_small")
     world = load_sim_world(sim_dir)
     app = create_app()

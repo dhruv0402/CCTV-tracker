@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     )
 
     env: Literal["development", "staging", "production"] = "development"
+    camera_mode: Literal["warehouse", "biometric_demo"] = "warehouse"
     site_id: str = "plant-1"
     log_level: str = "INFO"
 

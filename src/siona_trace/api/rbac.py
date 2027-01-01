@@ -2,25 +2,16 @@
 
 from collections.abc import Callable
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 
 from siona_trace.api.auth import AuthenticatedUser, AuthProvider, Role
 from siona_trace.core.errors import ForbiddenError
 
-_auth_provider: AuthProvider | None = None
 
-
-def set_auth_provider(provider: AuthProvider) -> None:
-    global _auth_provider
-    _auth_provider = provider
-
-
-def get_current_user(authorization: str | None = Header(default=None)) -> AuthenticatedUser:
-    if _auth_provider is None:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="AuthProvider not configured",
-        )
+def get_current_user(
+    request: Request, authorization: str | None = Header(default=None)
+) -> AuthenticatedUser:
+    provider: AuthProvider = request.app.state.services.auth
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -28,7 +19,7 @@ def get_current_user(authorization: str | None = Header(default=None)) -> Authen
         )
     token = authorization.removeprefix("Bearer ").strip()
     try:
-        return _auth_provider.verify_token(token)
+        return provider.verify_token(token)
     except ForbiddenError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=exc.message) from exc
 

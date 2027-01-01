@@ -27,6 +27,12 @@ Camera / Video File (FileFrameSource / RtspFrameSource)
 
 ---
 
+## Warehouse mode (default)
+
+See the [warehouse pilot guide](docs/WAREHOUSE_PILOT.md) for the local,
+non-biometric incident workspace. The quickstart below is for the legacy
+biometric demo only. Do not use either demo with real footage.
+
 ## Quickstart (Local Dev)
 
 ### 1. Backend & Tests
@@ -41,7 +47,7 @@ python3 -m venv .venv
 ```bash
 # Terminal 1: FastAPI backend with simulated factory data
 cd siona-trace
-SIONA_DEMO_SEED=1 .venv/bin/uvicorn siona_trace.api.app:create_app --factory --host 127.0.0.1 --port 8000
+CAMERA_MODE=biometric_demo SIONA_DEMO_SEED=1 .venv/bin/uvicorn siona_trace.api.app:create_app --factory --host 127.0.0.1 --port 8000
 
 # Terminal 2: React + Vite frontend
 cd siona-trace/web

@@ -14,7 +14,7 @@ from siona_trace.core.schemas import SightingEvent
 from siona_trace.core.time import now_utc
 
 
-def test_cross_site_pin_and_export_forbidden() -> None:
+def test_cross_site_pin_and_export_forbidden(biometric_demo: None) -> None:
     app = create_app()
     svc = app.state.services
     svc.auth.register_user(
@@ -136,11 +136,19 @@ def test_cross_site_pin_and_export_forbidden() -> None:
         ("post", "/verdict/signoff"),
     ],
 )
-def test_case_operations_share_the_site_access_policy(method: str, suffix: str) -> None:
+def test_case_operations_share_the_site_access_policy(
+    method: str, suffix: str, biometric_demo: None
+) -> None:
     app = create_app()
     path = f"/v1/cases/{{case_id}}{suffix}"
+    routes = [
+        child
+        for route in app.routes
+        for child in getattr(getattr(route, "original_router", None), "routes", [route])
+    ]
     route = next(
-        route for route in app.routes
+        route
+        for route in routes
         if isinstance(route, APIRoute) and route.path == path and method.upper() in route.methods
     )
     gate = next(dep.call for dep in route.dependant.dependencies if dep.name == "access")

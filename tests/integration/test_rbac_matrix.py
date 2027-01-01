@@ -20,7 +20,7 @@ ROLES: list[Role] = [
 
 
 @pytest.mark.parametrize("role", ROLES)
-def test_rbac_matrix_enforced_server_side(role: Role) -> None:
+def test_rbac_matrix_enforced_server_side(role: Role, biometric_demo: None) -> None:
     app = create_app()
     auth = app.state.services.auth
     secret = pyotp.random_base32()
@@ -66,11 +66,10 @@ def test_all_v1_routes_require_auth_except_allowlist() -> None:
     app = create_app()
     client = TestClient(app)
     allowlist = {"/v1/health", "/v1/auth/login", "/v1/internal/sightings"}
-    for route in app.routes:
-        path = getattr(route, "path", "")
+    for path, operations in app.openapi()["paths"].items():
         if not path.startswith("/v1/") or path in allowlist:
             continue
-        methods = getattr(route, "methods", set())
+        methods = {method.upper() for method in operations}
         for method in methods:
             if method in ("GET", "POST", "PUT", "DELETE"):
                 url = (

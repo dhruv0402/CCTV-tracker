@@ -13,3 +13,9 @@ def _clear_settings_cache() -> Iterator[None]:
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture
+def biometric_demo(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only legacy, synthetic demonstrations opt into biometric routes."""
+    monkeypatch.setenv("CAMERA_MODE", "biometric_demo")

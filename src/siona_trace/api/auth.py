@@ -93,7 +93,9 @@ class LocalAuthProvider(AuthProvider):
             password_hash=self._hasher.hash(password),
             totp_secret=secret,
             role=role,
-            site_scope=site_scope or ["plant-1"],
+            site_scope=list(site_scope)
+            if site_scope is not None
+            else (["plant-1"] if self._effective_env() == "development" else []),
         )
         self._users[username] = rec
         if self._user_repo is not None:
@@ -107,6 +109,9 @@ class LocalAuthProvider(AuthProvider):
                 active=rec.active,
             )
         return rec
+
+    def _effective_env(self) -> str:
+        return self._env if self._env is not None else os.environ.get("ENV", "development")
 
     def authenticate(self, username: str, password: str, totp_code: str) -> str:
         user = self._users.get(username)
@@ -142,8 +147,7 @@ class LocalAuthProvider(AuthProvider):
                 user.locked_until = now + timedelta(minutes=5)
             raise ForbiddenError("Invalid credentials", code="AUTH_FAILED") from exc
 
-        effective_env = self._env if self._env is not None else os.environ.get("ENV", "development")
-        if effective_env != "development":
+        if self._effective_env() != "development":
             if not pyotp.TOTP(user.totp_secret).verify(totp_code, valid_window=1):
                 user.failed_attempts += 1
                 raise ForbiddenError("Invalid TOTP code", code="AUTH_FAILED")
@@ -167,19 +171,32 @@ class LocalAuthProvider(AuthProvider):
 
     def verify_token(self, token: str) -> AuthenticatedUser:
         try:
-            payload = jwt.decode(token, self._jwt_secret, algorithms=["HS256"])
+            payload = jwt.decode(
+                token,
+                self._jwt_secret,
+                algorithms=["HS256"],
+                options={"require": ["sub", "iat", "exp"]},
+            )
         except jwt.PyJWTError as exc:
             raise ForbiddenError("Invalid or expired token", code="INVALID_TOKEN") from exc
-        username = payload["username"]
+        try:
+            username = payload["username"]
+            user_id = UUID(payload["sub"])
+            if not isinstance(username, str):
+                raise ValueError("Invalid account")
+        except (KeyError, ValueError, TypeError, AttributeError) as exc:
+            raise ForbiddenError("Invalid session", code="INVALID_TOKEN") from exc
+
+        if self._user_repo is not None:
+            row = self._user_repo.get_by_username(username)
+            if row is None or not row["active"] or row["user_id"] != user_id:
+                raise ForbiddenError("Invalid session", code="INVALID_TOKEN")
+            return AuthenticatedUser(user_id, username, row["role"], list(row["site_scope"]))
+
         rec = self._users.get(username)
-        if rec is not None and not rec.active:
-            raise ForbiddenError("Account deactivated", code="INVALID_TOKEN")
-        return AuthenticatedUser(
-            user_id=UUID(payload["sub"]),
-            username=username,
-            role=payload["role"],
-            site_scope=list(payload["site_scope"]),
-        )
+        if rec is None or not rec.active or rec.user_id != user_id:
+            raise ForbiddenError("Invalid session", code="INVALID_TOKEN")
+        return AuthenticatedUser(user_id, username, rec.role, list(rec.site_scope))
 
 
 class OidcAuthProvider(AuthProvider):

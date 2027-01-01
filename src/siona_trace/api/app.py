@@ -5,17 +5,20 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from siona_trace.api.auth import AuthenticatedUser, LocalAuthProvider, Role
-from siona_trace.api.rbac import require_roles, require_site_access, set_auth_provider
+from siona_trace.api.rbac import get_current_user, require_roles, require_site_access
 from siona_trace.core.config import get_settings
 from siona_trace.core.errors import SionaError
+from siona_trace.core.ids import new_id
 from siona_trace.core.logging import configure_logging
 from siona_trace.core.schemas import IngestSighting, SightingEvent
 from siona_trace.identity.gallery import Gallery, InMemoryGallery
@@ -50,9 +53,31 @@ class AppServices:
 
 
 class LoginRequest(BaseModel):
-    username: str
-    password: str
-    totp: str = ""
+    username: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=1024)
+    totp: str = Field(default="", max_length=12)
+
+
+CameraEventType = Literal["MOTION", "RECORDER_MARKER"]
+CameraIdentifier = Annotated[str, Field(min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")]
+WAREHOUSE_EVENT_VERSION = "warehouse-event-v1"
+
+
+class CameraEventRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    site_id: CameraIdentifier
+    camera_id: CameraIdentifier
+    zone_id: CameraIdentifier
+    ts_start: AwareDatetime
+    ts_end: AwareDatetime
+    event_type: CameraEventType
+
+    @model_validator(mode="after")
+    def validate_window(self) -> "CameraEventRequest":
+        if self.ts_end < self.ts_start:
+            raise ValueError("Event end must not precede start")
+        return self
 
 
 class CreateEnrolmentRequest(BaseModel):
@@ -93,6 +118,9 @@ class SignoffRequest(BaseModel):
 def create_app(services: AppServices | None = None) -> FastAPI:
     settings = get_settings()
     settings.validate_production()
+    warehouse = settings.camera_mode == "warehouse"
+    if not warehouse and settings.env != "development":
+        raise ValueError("Biometric demos are allowed only in development.")
     configure_logging(settings.log_level)
     if services is None:
         use_pg = os.environ.get("USE_POSTGRES") == "1" or settings.env == "production"
@@ -128,7 +156,9 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             audit = AuditService()
             store = InMemorySightingStore()
             gallery = InMemoryGallery()
-        auth = LocalAuthProvider(settings.jwt_secret, env=settings.env, user_repo=user_repo)
+        auth = LocalAuthProvider(
+            settings.jwt_secret, env=settings.env, user_repo=user_repo, token_ttl_minutes=15
+        )
         enrolment = EnrolmentService(
             gallery,
             MockFaceDetector(),
@@ -149,7 +179,8 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             auth, audit, store, gallery, enrolment, review, cases, export, alerts
         )
         if (
-            os.environ.get("SIONA_DEMO_SEED") == "1"
+            not warehouse
+            and os.environ.get("SIONA_DEMO_SEED") == "1"
             and os.environ.get("ENV", settings.env) == "development"
             and Path("sim/output").exists()
         ):
@@ -171,8 +202,14 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 totp_secret="JBSWY3DPEHPK3PXP",
             )
 
-    set_auth_provider(services.auth)
     app = FastAPI(title="Siona Trace API", version="0.1.0")
+    demo = APIRouter()
+    warehouse_routes = APIRouter()
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_input(_request: Request, _exc: RequestValidationError) -> JSONResponse:
+        return JSONResponse(status_code=422, content={"detail": "Request validation failed"})
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173"],
@@ -184,6 +221,8 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     @app.middleware("http")
     async def security_headers(request, call_next):  # type: ignore[no-untyped-def]
         response = await call_next(request)
+        if request.url.path.startswith("/v1/"):
+            response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -204,9 +243,46 @@ def create_app(services: AppServices | None = None) -> FastAPI:
     @app.get("/v1/health")
     def health() -> dict[str, object]:
         has_mock = any(s.model_version == "mock-0" for s in services.store.list_all(limit=100))
-        return {"status": "ok", "simulated_data": has_mock}
+        return {"status": "ok", "simulated_data": has_mock, "camera_mode": settings.camera_mode}
 
-    @app.post("/v1/internal/sightings")
+    @app.get("/v1/auth/me")
+    def current_session(
+        user: AuthenticatedUser = Depends(get_current_user),
+    ) -> dict[str, object]:
+        return {"username": user.username, "role": user.role, "site_scope": user.site_scope}
+
+    @warehouse_routes.post("/v1/camera-events", status_code=201)
+    def record_camera_event(
+        body: CameraEventRequest,
+        user: AuthenticatedUser = Depends(require_roles("ADMIN")),
+    ) -> dict[str, str]:
+        require_site_access(user, body.site_id)
+        event_id = new_id("event")
+        services.store.save(
+            SightingEvent(
+                sighting_id=event_id,
+                site_id=body.site_id,
+                camera_id=body.camera_id,
+                zone_id=body.zone_id,
+                track_id=event_id,
+                ts_start=body.ts_start,
+                ts_end=body.ts_end,
+                machine_status="UNKNOWN",
+                evidence=[body.event_type],
+                model_version=WAREHOUSE_EVENT_VERSION,
+                settings_version=1,
+            )
+        )
+        services.audit.record(
+            actor_id=user.user_id,
+            actor_role=user.role,
+            action="camera_event.recorded",
+            target_type="camera_event",
+            target_id=event_id,
+        )
+        return {"event_id": event_id}
+
+    @demo.post("/v1/internal/sightings")
     def ingest_sighting(payload: IngestSighting) -> dict[str, str]:
         if os.environ.get("ENV", settings.env) in ("production", "staging"):
             raise HTTPException(
@@ -217,7 +293,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         services.store.save(sighting)
         return {"sighting_id": sighting.sighting_id, "status": "stored"}
 
-    @app.get("/v1/layout")
+    @demo.get("/v1/layout")
     def get_layout(
         _user: AuthenticatedUser = Depends(
             require_roles("ADMIN", "OPERATOR", "INVESTIGATOR", "APPROVER")
@@ -247,10 +323,10 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         try:
             token = services.auth.authenticate(body.username, body.password, body.totp)
         except SionaError as exc:
-            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+            raise HTTPException(status_code=401, detail="Sign-in failed") from exc
         return {"access_token": token, "token_type": "bearer"}
 
-    @app.post("/v1/enrolments")
+    @demo.post("/v1/enrolments")
     def create_enrolment(
         body: CreateEnrolmentRequest,
         user: AuthenticatedUser = Depends(require_roles("ENROLMENT_OFFICER")),
@@ -273,7 +349,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         )
         return {"person_id": str(rec.person_id), "status": rec.status}
 
-    @app.delete("/v1/enrolments/{person_id}")
+    @demo.delete("/v1/enrolments/{person_id}")
     def delete_enrolment(
         person_id: UUID,
         user: AuthenticatedUser = Depends(require_roles("ENROLMENT_OFFICER")),
@@ -291,7 +367,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         )
         return {"person_id": str(rec.person_id), "status": rec.status}
 
-    @app.get("/v1/alerts")
+    @demo.get("/v1/alerts")
     def list_alerts(
         _user: AuthenticatedUser = Depends(require_roles("OPERATOR", "INVESTIGATOR")),
     ) -> dict[str, object]:
@@ -304,7 +380,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
                 break
         return {"items": alerts}
 
-    @app.get("/v1/review/queue")
+    @demo.get("/v1/review/queue")
     def review_queue(
         reveal: bool = False,
         status: str = "UNVERIFIED",
@@ -351,7 +427,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         ]
         return {"items": items, "total": len(filtered), "limit": limit, "offset": offset}
 
-    @app.post("/v1/sightings/{sighting_id}/review")
+    @demo.post("/v1/sightings/{sighting_id}/review")
     def review_sighting(
         sighting_id: str,
         body: ReviewRequest,
@@ -373,7 +449,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             "verification_state": updated.verification_state,
         }
 
-    @app.get("/v1/sightings/{sighting_id}/crop")
+    @demo.get("/v1/sightings/{sighting_id}/crop")
     def get_sighting_crop(
         sighting_id: str,
         blurred: bool = True,
@@ -409,7 +485,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=500, detail="Failed to encode crop")
         return Response(content=buf.tobytes(), media_type="image/jpeg")
 
-    @app.get("/v1/persons/{person_id}/reference")
+    @demo.get("/v1/persons/{person_id}/reference")
     def get_person_reference(
         person_id: UUID,
         user: AuthenticatedUser = Depends(require_roles("OPERATOR", "INVESTIGATOR")),
@@ -449,6 +525,8 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         user: AuthenticatedUser = Depends(require_roles("INVESTIGATOR")),
     ) -> dict[str, str]:
         require_site_access(user, body.site_id)
+        if warehouse and (body.scope_person_ids or not body.scope_zone_ids):
+            raise HTTPException(status_code=422, detail="Warehouse cases need a zone, not a person")
         try:
             rec = services.cases.create_case(
                 site_id=body.site_id,
@@ -464,7 +542,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"case_id": str(rec.case_id), "status": rec.status}
 
-    @app.post("/v1/enrolments/{person_id}/consent")
+    @demo.post("/v1/enrolments/{person_id}/consent")
     def record_enrolment_consent(
         person_id: UUID,
         notice_version: str = "v1",
@@ -482,7 +560,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"consent_id": str(cid), "person_id": str(person_id)}
 
-    @app.post("/v1/enrolments/{person_id}/activate")
+    @demo.post("/v1/enrolments/{person_id}/activate")
     def activate_enrolment(
         person_id: UUID,
         user: AuthenticatedUser = Depends(require_roles("ENROLMENT_OFFICER")),
@@ -508,7 +586,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
 
         return authorize_case
 
-    @app.post("/v1/cases/{case_id}/evidence", responses=case_access_responses)
+    @demo.post("/v1/cases/{case_id}/evidence", responses=case_access_responses)
     def pin_case_evidence(
         case_id: UUID,
         sighting_id: str,
@@ -531,7 +609,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"case_id": str(rec.case_id), "pinned_sighting_ids": list(rec.pinned_sighting_ids)}
 
-    @app.post("/v1/cases/{case_id}/export", responses=case_access_responses)
+    @demo.post("/v1/cases/{case_id}/export", responses=case_access_responses)
     def export_case_bundle(
         case_id: UUID,
         access: tuple[AuthenticatedUser, CaseRecord] = Depends(
@@ -581,7 +659,45 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"case_id": str(rec.case_id), "status": rec.status}
 
-    @app.get("/v1/cases/{case_id}/movements", responses=case_access_responses)
+    @warehouse_routes.get("/v1/cases/{case_id}/timeline", responses=case_access_responses)
+    def case_timeline(
+        case_id: UUID,
+        access: tuple[AuthenticatedUser, CaseRecord] = Depends(
+            require_case_access("INVESTIGATOR", "APPROVER")
+        ),
+    ) -> dict[str, object]:
+        user, case = access
+        if case.scope_person_ids or not case.scope_zone_ids:
+            raise HTTPException(status_code=403, detail="Not a warehouse case")
+        try:
+            events = services.cases.search_movements(
+                case_id, actor_id=user.user_id, actor_role=user.role
+            )
+        except SionaError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        return {
+            "items": [
+                {
+                    "event_id": event.sighting_id,
+                    "camera_id": event.camera_id,
+                    "zone_id": event.zone_id,
+                    "ts_start": event.ts_start.isoformat(),
+                    "ts_end": event.ts_end.isoformat(),
+                    "event_type": event.evidence[0],
+                }
+                for event in events
+                if (
+                    event.model_version == WAREHOUSE_EVENT_VERSION
+                    and event.person_id is None
+                    and len(event.evidence) == 1
+                    and event.evidence[0] in ("MOTION", "RECORDER_MARKER")
+                    and not event.thumbnail_ref
+                    and not event.clip_ref
+                )
+            ]
+        }
+
+    @demo.get("/v1/cases/{case_id}/movements", responses=case_access_responses)
     def search_movements(
         case_id: UUID,
         person_id: UUID | None = None,
@@ -603,7 +719,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"items": [s.model_dump(mode="json") for s in items]}
 
-    @app.post("/v1/cases/{case_id}/verdict", responses=case_access_responses)
+    @demo.post("/v1/cases/{case_id}/verdict", responses=case_access_responses)
     def propose_verdict(
         case_id: UUID,
         body: VerdictRequest,
@@ -622,7 +738,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
         return {"case_id": str(rec.case_id), "status": rec.status}
 
-    @app.post("/v1/cases/{case_id}/verdict/signoff", responses=case_access_responses)
+    @demo.post("/v1/cases/{case_id}/verdict/signoff", responses=case_access_responses)
     def signoff_verdict(
         case_id: UUID,
         body: SignoffRequest,
@@ -656,7 +772,7 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         ok, checked, broken_id = services.audit.verify_chain()
         return {"ok": ok, "checked": checked, "first_broken_id": broken_id}
 
-    @app.put("/v1/admin/thresholds")
+    @demo.put("/v1/admin/thresholds")
     def update_thresholds(
         user: AuthenticatedUser = Depends(require_roles("ADMIN")),
     ) -> dict[str, str]:
@@ -665,4 +781,5 @@ def create_app(services: AppServices | None = None) -> FastAPI:
         )
         return {"status": "updated"}
 
+    app.include_router(warehouse_routes if warehouse else demo)
     return app

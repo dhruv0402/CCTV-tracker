@@ -11,142 +11,153 @@ interface CaseItem {
   window_end: string;
 }
 
-export function CasesPage() {
-  const { token } = useAuth();
+interface CameraEvent {
+  event_id: string;
+  camera_id: string;
+  zone_id: string;
+  ts_start: string;
+  ts_end: string;
+  event_type: "MOTION" | "RECORDER_MARKER";
+}
+
+function localTime(milliseconds: number) {
+  const date = new Date(milliseconds);
+  return new Date(milliseconds - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+const inputClass = "mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2";
+const buttonClass = "rounded border border-sky-700 px-3 py-2 text-sm hover:bg-sky-900 disabled:opacity-50";
+
+export function CasesPage({ warehouse = true }: { warehouse?: boolean }) {
+  const { token, role, siteScope } = useAuth();
+  const [site, setSite] = useState(siteScope[0] ?? "");
   const [reason, setReason] = useState("");
-  const [zoneId, setZoneId] = useState("z-stores");
+  const [zone, setZone] = useState(warehouse ? "loading-bay" : "z-stores");
+  const [start, setStart] = useState(() => localTime(Date.now() - 3600_000));
+  const [end, setEnd] = useState(() => localTime(Date.now() + 60_000));
   const [cases, setCases] = useState<CaseItem[]>([]);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [timeline, setTimeline] = useState<{ id: string; items: CameraEvent[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const mayView = role === "INVESTIGATOR" || role === "APPROVER";
+
+  useEffect(() => {
+    if (!token || !mayView) return;
+    const controller = new AbortController();
+    void apiFetch<{ items: CaseItem[] }>("/v1/cases", { signal: controller.signal }, token)
+      .then(({ items }) => setCases(items))
+      .catch((err: Error) => { if (!controller.signal.aborted) setError(err.message); });
+    return () => controller.abort();
+  }, [token, mayView]);
+
+  async function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try { await action(); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not complete the request."); }
+    finally { setBusy(false); }
+  }
 
   async function refresh() {
-    if (!token) return;
     const res = await apiFetch<{ items: CaseItem[] }>("/v1/cases", {}, token);
     setCases(res.items);
   }
 
-  useEffect(() => {
-    void refresh();
-  }, [token]);
-
-  async function handleCreate(e: FormEvent) {
+  function create(e: FormEvent) {
     e.preventDefault();
-    if (!token) return;
-    const now = new Date();
-    const start = new Date(now.getTime() - 3600_000).toISOString();
-    const end = now.toISOString();
-    const res = await apiFetch<{ case_id: string; status: string }>(
-      "/v1/cases",
-      {
+    void run(async () => {
+      await apiFetch("/v1/cases", {
         method: "POST",
         body: JSON.stringify({
-          site_id: "plant-1",
+          site_id: site,
           reason,
-          window_start: start,
-          window_end: end,
-          scope_zone_ids: [zoneId],
+          window_start: new Date(start).toISOString(),
+          window_end: new Date(end).toISOString(),
+          scope_zone_ids: [zone],
         }),
-      },
-      token
-    );
-    setStatusMsg(`Opened case: ${res.case_id} (${res.status})`);
-    setReason("");
-    await refresh();
+      }, token);
+      setNotice("Case opened.");
+      setReason("");
+      await refresh();
+    });
   }
 
-  async function submitCase(caseId: string) {
-    if (!token) return;
-    const res = await apiFetch<{ case_id: string; status: string }>(
-      `/v1/cases/${caseId}/submit`,
-      { method: "POST" },
-      token
-    );
-    setStatusMsg(`Submitted ${res.case_id} → ${res.status}`);
-    await refresh();
+  function transition(caseId: string, decision?: "APPROVE" | "REJECT") {
+    void run(async () => {
+      await apiFetch(`/v1/cases/${caseId}/${decision ? "decision" : "submit"}`, {
+        method: "POST",
+        body: decision ? JSON.stringify({ decision }) : undefined,
+      }, token);
+      setNotice(decision === "APPROVE" ? "Case approved." : decision === "REJECT" ? "Case rejected." : "Case submitted.");
+      await refresh();
+    });
   }
 
-  async function decideCase(caseId: string, decision: "APPROVE" | "REJECT") {
-    if (!token) return;
-    const res = await apiFetch<{ case_id: string; status: string }>(
-      `/v1/cases/${caseId}/decision`,
-      { method: "POST", body: JSON.stringify({ decision }) },
-      token
-    );
-    setStatusMsg(`Decision on ${res.case_id} → ${res.status}`);
-    await refresh();
+  function openTimeline(id: string) {
+    setTimeline(null);
+    void run(async () => {
+      const { items } = await apiFetch<{ items: CameraEvent[] }>(`/v1/cases/${id}/timeline`, {}, token);
+      setTimeline({ id, items });
+    });
   }
 
+  if (!mayView) return <p>Your account does not have the investigator or approver role.</p>;
   return (
-    <div className="max-w-3xl space-y-6">
-      <h1 className="text-xl font-semibold">Incident Cases</h1>
-      <form
-        onSubmit={handleCreate}
-        className="space-y-3 rounded-lg border border-slate-800 bg-slate-900 p-4"
-      >
-        <label className="block text-sm">
-          Investigation Reason (required)
-          <input
-            className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            required
-          />
-        </label>
-        <label className="block text-sm">
-          Scope Zone ID
-          <input
-            className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2"
-            value={zoneId}
-            onChange={(e) => setZoneId(e.target.value)}
-            required
-          />
-        </label>
-        <button className="rounded bg-sky-600 px-4 py-2 text-sm font-medium hover:bg-sky-500">
-          Open Case (Draft)
-        </button>
-      </form>
-      {statusMsg && <p className="text-sm text-emerald-300">{statusMsg}</p>}
-      <div className="space-y-2">
-        <h2 className="text-sm font-medium text-slate-300">Cases ({cases.length})</h2>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <header className="space-y-2">
+        <p className="text-sm font-medium text-sky-300">Investigation workspace</p>
+        <h1 className="text-3xl font-semibold">Incident cases</h1>
+        {warehouse && <p className="text-sm text-slate-300">Review camera events by zone and time. This mode does not identify people or display video.</p>}
+      </header>
+      {error && <p role="alert" className="rounded bg-red-950 p-3 text-red-200">{error}</p>}
+      {notice && <p role="status" className="text-emerald-300">{notice}</p>}
+      {role === "INVESTIGATOR" && (
+        <form onSubmit={create} className="grid gap-4 rounded-xl border border-slate-800 bg-slate-900 p-5 sm:grid-cols-2">
+          <h2 className="text-lg font-semibold sm:col-span-2">Open a case</h2>
+          <label>Site<select className={inputClass} value={site} onChange={(e) => setSite(e.target.value)} required>
+            {!siteScope.length && <option value="">No assigned sites</option>}
+            {siteScope.map((id) => <option key={id}>{id}</option>)}
+          </select></label>
+          <label>Zone<input className={inputClass} value={zone} onChange={(e) => setZone(e.target.value)} required /></label>
+          <label>From (local time)<input className={inputClass} type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} required /></label>
+          <label>To (local time)<input className={inputClass} type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} required /></label>
+          <label className="sm:col-span-2">Investigation reason<input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} required maxLength={500} /></label>
+          <button disabled={busy || !siteScope.length} className={buttonClass}>Open case</button>
+        </form>
+      )}
+      <section aria-label="Cases" className="space-y-3">
+        <h2 className="text-lg font-semibold">Cases ({cases.length})</h2>
+        {cases.length === 0 && <p className="text-slate-400">No cases at your assigned sites.</p>}
         {cases.map((c) => (
-          <div
-            key={c.case_id}
-            className="flex items-center justify-between rounded border border-slate-800 bg-slate-900 p-3 text-sm"
-          >
-            <div>
-              <div className="font-medium">{c.reason}</div>
-              <div className="text-xs text-slate-400">
-                {c.case_id} • {c.status}
+          <article key={c.case_id} className="rounded-xl border border-slate-800 bg-slate-900 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div><h3 className="font-medium">{c.reason}</h3><p className="text-sm text-slate-400">{c.site_id} · {c.status.replace(/_/g, " ")}</p></div>
+              <div className="flex flex-wrap gap-2">
+                {c.status === "DRAFT" && role === "INVESTIGATOR" && <button disabled={busy} className={buttonClass} onClick={() => transition(c.case_id)}>Submit for approval</button>}
+                {c.status === "PENDING_APPROVAL" && role === "APPROVER" && <>
+                  <button disabled={busy} className={buttonClass} onClick={() => transition(c.case_id, "APPROVE")}>Approve</button>
+                  <button disabled={busy} className={buttonClass} onClick={() => transition(c.case_id, "REJECT")}>Reject</button>
+                </>}
+                {warehouse && c.status === "APPROVED" && <button disabled={busy} className={buttonClass} onClick={() => openTimeline(c.case_id)}>View timeline</button>}
               </div>
             </div>
-            <div className="flex gap-2">
-              {c.status === "DRAFT" && (
-                <button
-                  onClick={() => void submitCase(c.case_id)}
-                  className="rounded bg-amber-600 px-3 py-1 text-xs hover:bg-amber-500"
-                >
-                  Submit
-                </button>
-              )}
-              {c.status === "PENDING_APPROVAL" && (
-                <>
-                  <button
-                    onClick={() => void decideCase(c.case_id, "APPROVE")}
-                    className="rounded bg-emerald-600 px-3 py-1 text-xs hover:bg-emerald-500"
-                  >
-                    Approve
-                  </button>
-                  <button
-                    onClick={() => void decideCase(c.case_id, "REJECT")}
-                    className="rounded bg-rose-600 px-3 py-1 text-xs hover:bg-rose-500"
-                  >
-                    Reject
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
+            {timeline?.id === c.case_id && <div className="mt-4 border-t border-slate-700 pt-4">
+              <h4 className="font-medium">Camera event timeline</h4>
+              {timeline.items.length === 0 ? <p className="mt-2 text-slate-400">No events in this window.</p> :
+                <ol className="mt-2 space-y-2">{timeline.items.map((item) => (
+                  <li key={item.event_id} className="rounded bg-slate-950 p-3 text-sm">
+                    <span className="font-medium">{item.event_type === "MOTION" ? "Motion event" : "Recorder marker"}</span>
+                    <p className="text-slate-300">{item.camera_id} · {item.zone_id}</p>
+                    <time className="text-slate-400" dateTime={item.ts_start}>{new Date(item.ts_start).toLocaleString()}</time>
+                  </li>
+                ))}</ol>}
+            </div>}
+          </article>
         ))}
-      </div>
+      </section>
     </div>
   );
 }

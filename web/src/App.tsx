@@ -24,44 +24,30 @@ function PageSkeleton() {
   );
 }
 
-function Layout({ children }: { children: React.ReactNode }) {
-  const { username, role, logout } = useAuth();
-  const [simulated, setSimulated] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
+type CameraMode = "warehouse" | "biometric_demo";
 
-  useEffect(() => {
-    void apiFetch<{ simulated_data?: boolean }>("/v1/health")
-      .then((h) => setSimulated(Boolean(h.simulated_data)))
-      .catch(() => setSimulated(false));
-  }, []);
+function Layout({ children, mode }: { children: React.ReactNode; mode: CameraMode }) {
+  const { username, role, logout } = useAuth();
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      {simulated && (
+      {mode === "biometric_demo" && (
         <div className="bg-amber-600 px-4 py-1 text-center text-xs font-bold tracking-wider text-slate-950">
           SIMULATED DATA (model_version=mock-0) — NOT FOR PRODUCTION USE
         </div>
       )}
       <nav className="flex items-center justify-between gap-4 border-b border-slate-800 px-6 py-3">
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-4">
           <span className="font-semibold text-sky-400">Siona Trace</span>
-          <Link to="/review" className="text-sm hover:text-sky-300">Review</Link>
-          <Link to="/alerts" className="text-sm hover:text-sky-300">Alerts</Link>
-          <Link to="/layout" className="text-sm hover:text-sky-300">Floor Plan</Link>
-          <Link to="/enrol" className="text-sm hover:text-sky-300">Enrol</Link>
-          <Link to="/cases" className="text-sm hover:text-sky-300">Cases</Link>
-          <Link to="/audit" className="text-sm hover:text-sky-300">Audit</Link>
-          <Link to="/admin" className="text-sm hover:text-sky-300">Admin</Link>
-        </div>
-        <div className="mx-4 flex-1 max-w-xl">
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search cases, cameras, zones, alerts..."
-            aria-label="Search Siona Trace"
-            className="w-full rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm text-slate-100 placeholder-slate-400 shadow-inner backdrop-blur-md transition focus:border-sky-400/50 focus:bg-white/10 focus:outline-none focus:ring-2 focus:ring-sky-400/20"
-          />
+          {mode === "warehouse" && <span className="text-xs text-emerald-300">No identity matching</span>}
+          {(role === "INVESTIGATOR" || role === "APPROVER") &&
+            <Link to="/cases" className="text-sm hover:text-sky-300">Cases</Link>}
+          {role === "AUDITOR" && <Link to="/audit" className="text-sm hover:text-sky-300">Audit</Link>}
+          {mode === "biometric_demo" && role === "OPERATOR" && <>
+            <Link to="/review">Review</Link><Link to="/alerts">Alerts</Link><Link to="/layout">Floor plan</Link>
+          </>}
+          {mode === "biometric_demo" && role === "ENROLMENT_OFFICER" && <Link to="/enrol">Enrol</Link>}
+          {mode === "biometric_demo" && role === "ADMIN" && <Link to="/admin">Admin</Link>}
         </div>
         <div className="flex items-center gap-3 text-sm">
           {username ? (
@@ -81,28 +67,48 @@ function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function App() {
+function Workspace({ mode }: { mode: CameraMode }) {
+  const { token, role } = useAuth();
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Layout>
-          <ErrorBoundary>
-            <Suspense fallback={<PageSkeleton />}>
-              <Routes>
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/enrol" element={<EnrolPage />} />
-                <Route path="/review" element={<ReviewQueuePage />} />
-                <Route path="/alerts" element={<AlertsPage />} />
-                <Route path="/layout" element={<LayoutPage />} />
-                <Route path="/cases" element={<CasesPage />} />
-                <Route path="/audit" element={<AuditPage />} />
-                <Route path="/admin" element={<AdminPage />} />
-                <Route path="*" element={<Navigate to="/login" replace />} />
-              </Routes>
-            </Suspense>
-          </ErrorBoundary>
-        </Layout>
-      </BrowserRouter>
-    </AuthProvider>
+    <Layout mode={mode}>
+      <ErrorBoundary>
+        <Suspense fallback={<PageSkeleton />}>
+          <Routes>
+            <Route path="/login" element={<LoginPage biometricDemo={mode === "biometric_demo"} />} />
+            <Route path="/cases" element={token ? <CasesPage warehouse={mode === "warehouse"} /> : <Navigate to="/login" replace />} />
+            <Route path="/audit" element={role === "AUDITOR" ? <AuditPage /> : <Navigate to="/login" replace />} />
+            {mode === "biometric_demo" && token && <>
+              <Route path="/enrol" element={<EnrolPage />} />
+              <Route path="/review" element={<ReviewQueuePage />} />
+              <Route path="/alerts" element={<AlertsPage />} />
+              <Route path="/layout" element={<LayoutPage />} />
+              <Route path="/admin" element={<AdminPage />} />
+            </>}
+            <Route path="*" element={<Navigate to="/login" replace />} />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
+    </Layout>
   );
+}
+
+export function App() {
+  const [mode, setMode] = useState<CameraMode | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void apiFetch<{ camera_mode: CameraMode }>("/v1/health", { signal: controller.signal })
+      .then(({ camera_mode }) => {
+        if (camera_mode !== "warehouse" && camera_mode !== "biometric_demo") {
+          setFailed(true);
+          return;
+        }
+        setMode(camera_mode);
+      })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, []);
+  if (failed) return <p role="alert">Could not verify site mode. Reload or contact your administrator.</p>;
+  if (!mode) return <PageSkeleton />;
+  return <AuthProvider><BrowserRouter><Workspace mode={mode} /></BrowserRouter></AuthProvider>;
 }

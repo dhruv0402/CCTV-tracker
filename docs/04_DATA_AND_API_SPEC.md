@@ -127,6 +127,12 @@ CREATE TABLE audit_log (
 
 ## 3. REST API (`/v1`, JSON, OpenAPI auto-published). All endpoints require auth; RBAC enforced server-side; every sensitive call writes an audit row.
 
+The default warehouse profile exposes only the non-biometric routes documented in
+[Warehouse investigation workspace](WAREHOUSE_PILOT.md). The table below also
+describes legacy development-only routes; their presence here does not mean
+they are registered in warehouse mode. Use the running OpenAPI document for the
+selected profile.
+
 Error format: `{ "error": { "code": "CASE_NOT_APPROVED", "message": "...", "request_id": "..." } }`
 
 | Method and path | Roles | Request | Response |
